@@ -19,30 +19,36 @@ public interface InventoryRepository extends JpaRepository<Inventory, UUID> {
     List<Inventory> findByProductIdIn(Collection<UUID> productIds);
 
     // ATOMIC RESERVE
-    @Modifying
+    @Modifying(flushAutomatically = true)
     @Query("""
         UPDATE Inventory i
         SET i.availableQuantity = i.availableQuantity - :quantity,
-            i.reservedQuantity = i.reservedQuantity + :quantity
+            i.reservedQuantity = i.reservedQuantity + :quantity,
+            i.version = i.version + 1,
+            i.updatedAt = CURRENT_TIMESTAMP
         WHERE i.productId = :productId AND i.availableQuantity >= :quantity
     """)
     int reserveStock(@Param("productId") UUID productId, @Param("quantity") int quantity);
 
     // ATOMIC RELEASE
-    @Modifying
+    @Modifying(flushAutomatically = true)
     @Query("""
         UPDATE Inventory i
         SET i.availableQuantity = i.availableQuantity + :quantity,
-            i.reservedQuantity = i.reservedQuantity - :quantity
+            i.reservedQuantity = i.reservedQuantity - :quantity,
+            i.version = i.version + 1,
+            i.updatedAt = CURRENT_TIMESTAMP
         WHERE i.productId = :productId AND i.reservedQuantity >= :quantity
     """)
     int releaseStock(@Param("productId") UUID productId, @Param("quantity") int quantity);
 
     // ATOMIC COMMIT
-    @Modifying
+    @Modifying(flushAutomatically = true)
     @Query("""
         UPDATE Inventory i
-        SET  i.reservedQuantity = i.reservedQuantity - :quantity
+        SET  i.reservedQuantity = i.reservedQuantity - :quantity,
+            i.version = i.version + 1,
+            i.updatedAt = CURRENT_TIMESTAMP
         WHERE i.productId = :productId AND i.reservedQuantity >= :quantity
     """)
     int commitStock(@Param("productId") UUID productId, @Param("quantity") int quantity);

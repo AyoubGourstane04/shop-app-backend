@@ -33,15 +33,28 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authenticationProvider(authenticationProvider)
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
-                .authorizeHttpRequests(auth -> auth.requestMatchers("/api/v1/auth/**").permitAll()
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/v1/auth/**").permitAll()
+                        // catalog
                         .requestMatchers(HttpMethod.GET, "/api/v1/products/**").permitAll()
+                        .requestMatchers("/api/v1/products/**").hasRole("ADMIN")
+                        // inventory
                         .requestMatchers(HttpMethod.GET, "/api/v1/inventory/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/inventory/batch-check").permitAll()
+                        .requestMatchers("/api/v1/inventory/**").hasRole("ADMIN")
+                        // orders
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders/checkout").permitAll()
+                        .requestMatchers(HttpMethod.GET,"/api/v1/orders/my-orders").authenticated()
+                        // payments
                         .requestMatchers(HttpMethod.POST, "/api/v1/payments/**").permitAll()
-                        .requestMatchers("/actuator/**").permitAll()
+                        // users
                         .requestMatchers("/api/v1/users/**").authenticated()
-                        .requestMatchers("/api/v1/orders/my-orders").authenticated()
-                        .anyRequest().authenticated());
+                        // actuator
+                        .requestMatchers("/actuator/health").permitAll()
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
+
+                        .anyRequest().denyAll()
+                );
 
         return http.build();
     }

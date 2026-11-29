@@ -51,7 +51,7 @@ public class ProductController {
             default -> Sort.by(Sort.Direction.DESC, "isFeatured").and(Sort.by(Sort.Direction.DESC, "createdAt"));
         };
 
-        Pageable pageable = PageRequest.of(page, size, sortOrder);
+        Pageable pageable = PageRequest.of(page, size, sortOrder.and(Sort.by("id")));
 
         return productService.getProducts(query, category, min, max, featured, pageable);
     }

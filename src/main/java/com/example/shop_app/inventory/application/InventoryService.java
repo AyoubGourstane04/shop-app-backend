@@ -21,6 +21,12 @@ public class InventoryService {
 
     @Transactional
     public void initialize(UUID productId, int quantity){
+        if (quantity < 0) {
+            throw new IllegalArgumentException(
+                    "Initial inventory cannot be negative"
+            );
+        }
+
         Inventory inventory = new Inventory(productId, quantity);
         inventoryRepository.save(inventory);
         log.info("Initialized inventory for product {} with {} units", productId, quantity);
@@ -29,6 +35,8 @@ public class InventoryService {
 
     @Transactional
     public void reserveStock(UUID productId, int quantity){
+        validateQuantity(quantity);
+
         int updatedRows = inventoryRepository.reserveStock(productId, quantity);
 
         if(updatedRows == 0) {
@@ -40,6 +48,8 @@ public class InventoryService {
 
     @Transactional
     public void releaseStock(UUID productId, int quantity){
+        validateQuantity(quantity);
+
         int updatedRows = inventoryRepository.releaseStock(productId, quantity);
 
         if(updatedRows == 0) {
@@ -51,6 +61,8 @@ public class InventoryService {
 
     @Transactional
     public void commitStock(UUID productId, int quantity){
+        validateQuantity(quantity);
+
         int updatedRows = inventoryRepository.commitStock(productId, quantity);
 
         if(updatedRows == 0) {
@@ -73,6 +85,14 @@ public class InventoryService {
                 .collect(Collectors.toMap(Inventory::getProductId, Inventory::getAvailableQuantity));
     }
 
+
+    private void validateQuantity(int quantity){
+        if(quantity <= 0){
+            throw new IllegalArgumentException(
+                    "Quantity must be greater than zero"
+            );
+        }
+    }
 
 
 }

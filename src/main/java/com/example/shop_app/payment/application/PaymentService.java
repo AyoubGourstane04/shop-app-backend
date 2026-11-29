@@ -10,12 +10,18 @@ import com.example.shop_app.payment.domain.Payment;
 import com.example.shop_app.payment.domain.PaymentStatus;
 import com.example.shop_app.payment.infrastructure.ExternalPaymentGatewayClient;
 import com.example.shop_app.payment.infrastructure.PaymentRepository;
-import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Comparator;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -27,19 +33,80 @@ public class PaymentService {
     private final InventoryService inventoryService;
     private final ExternalPaymentGatewayClient gatewayClient;
     private final MetricService metricService;
+    private static final Set<String> SUPPORTED_PAYMENT_METHODS = Set.of("CARD", "FAIL_CARD", "TIMEOUT");
 
     @Transactional
-    @CircuitBreaker(name = "paymentGateway", fallbackMethod = "paymentFallback")
     public Payment processPayment(UUID orderId, String idempotencyKey, String paymentMethod){
-        Order order = orderRepository.findById(orderId).orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
+        if(idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 128){
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid payment key"
+            );
+        }
 
-        Payment payment = new Payment(
-                order.getId(),
-                idempotencyKey,
-                order.getTotalAmount(),
-                order.getCurrency(),
-                paymentMethod
-        );
+        if(paymentMethod == null || !SUPPORTED_PAYMENT_METHODS.contains(paymentMethod)){
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Payment method is required"
+            );
+        }
+
+        Order order = orderRepository.findByIdForPayment(orderId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Order not found"
+                ));
+
+        var existing = paymentRepository.findByIdempotencyKey(idempotencyKey);
+
+        if(existing.isPresent()){
+            Payment saved = existing.get();
+
+            if(!orderId.equals(saved.getOrderId()) || !Objects.equals(paymentMethod, saved.getPaymentMethod())){
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Payment key already used"
+                );
+            }
+
+            return saved;
+        }
+
+        if(order.getStatus() != OrderStatus.PENDING){
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Order is no longer awaiting payment"
+            );
+        }
+
+        Payment payment;
+
+
+        try {
+            payment = paymentRepository.saveAndFlush(
+                new Payment(
+                    order.getId(),
+                    idempotencyKey,
+                    order.getTotalAmount(),
+                    order.getCurrency(),
+                    paymentMethod
+            ));
+        } catch (DataIntegrityViolationException ex) {
+            if (ex.getCause() instanceof ConstraintViolationException violation) {
+                String constraintName = violation.getConstraintName();
+                if ("payments_idempotency_key_key".equals(constraintName)
+                        || "payments_order_id_key".equals(constraintName)) {
+
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Payment already submitted or idempotency key already used",
+                            ex
+                    );
+                }
+            }
+
+            throw ex;
+        }
 
         ExternalPaymentGatewayClient.GatewayResponse response = gatewayClient.charge(
                 payment.getAmount(),
@@ -52,7 +119,11 @@ public class PaymentService {
             payment.setExternalTransactionId(response.transactionId());
             order.setStatus(OrderStatus.PAID);
 
-            for(OrderItem item : order.getItems()){
+            var sortedItem = order.getItems().stream()
+                    .sorted(Comparator.comparing(OrderItem::getProductId))
+                    .toList();
+
+            for(OrderItem item : sortedItem){
                 inventoryService.commitStock(item.getProductId(), item.getQuantity());
             }
 
@@ -73,7 +144,11 @@ public class PaymentService {
         payment.setStatus(PaymentStatus.FAILED);
         order.setStatus(OrderStatus.CANCELLED);
 
-        for(OrderItem item : order.getItems()){
+        var sortedItem = order.getItems().stream()
+                .sorted(Comparator.comparing(OrderItem::getProductId))
+                .toList();
+
+        for(OrderItem item : sortedItem){
             inventoryService.releaseStock(item.getProductId(), item.getQuantity());
         }
         metricService.incrementPaymentsFailed();
@@ -81,25 +156,4 @@ public class PaymentService {
         log.info("Saga Compensation Complete: Released stock back to inventory for Order {}.", order.getOrderNumber());
     }
 
-    // Resilience4j Fallback method (called when Circuit Breaker is OPEN or throws an unhandled exception).
-    public Payment paymentFallback(UUID orderId, String idempotencyKey, String paymentMethod, Throwable ex){
-        log.error("Circuit Breaker OPEN or Payment Gateway error: {}", ex.getMessage());
-
-        Order order = orderRepository.findById(orderId).orElseThrow();
-        Payment payment = new Payment(
-                order.getId(),
-                idempotencyKey,
-                order.getTotalAmount(),
-                order.getCurrency(),
-                paymentMethod
-        );
-
-        executeSagaCompensation(order, payment, "Payment service temporarily unavailable (Circuit Breaker open)");
-        paymentRepository.save(payment);
-        orderRepository.save(order);
-
-        return payment;
-
-
-    }
 }

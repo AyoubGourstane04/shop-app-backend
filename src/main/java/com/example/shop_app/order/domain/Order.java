@@ -5,8 +5,11 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -28,7 +31,7 @@ public class Order extends BaseEntity {
     @Enumerated(EnumType.STRING)
     private OrderStatus status = OrderStatus.PENDING;
 
-    @Column(name = "total_amount", nullable = false, precision = 12, scale = 3)
+    @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalAmount;
 
     @Column(name = "currency", nullable = false, length = 3)
@@ -36,6 +39,16 @@ public class Order extends BaseEntity {
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OrderItem> items = new ArrayList<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "shipping", columnDefinition = "JSONB")
+    private ShippingAddress shipping;
+
+    @Column(name = "checkout_key", length = 128, unique = true)
+    private String checkoutKey;
+
+    @Column(name = "is_guest", nullable = false)
+    private boolean guest = false;
 
     public Order(UUID customerId, String currency){
         this.orderNumber = "ORD-" + UUID.randomUUID().toString().substring(0,8).toUpperCase();

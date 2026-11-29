@@ -22,7 +22,7 @@ public class Payment extends BaseEntity {
     @Column(name = "idempotency_key", unique = true, nullable = false, length = 128)
     private String idempotencyKey;
 
-    @Column(nullable = false, precision = 12, scale = 3)
+    @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal amount;
 
     @Column(nullable = false, length = 3)

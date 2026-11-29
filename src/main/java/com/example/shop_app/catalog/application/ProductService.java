@@ -13,8 +13,10 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -28,7 +30,10 @@ public class ProductService {
     @Transactional
     public ProductResponse createProduct(CreateProductRequest request){
         if(productRepository.existsBySku(request.sku())){
-            throw new IllegalArgumentException("Product with SKU " + request.sku() + " already exists");
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Product with SKU " + request.sku() + " already exists"
+            );
         }
 
         Product product = new Product(
@@ -69,18 +74,17 @@ public class ProductService {
     }
 
 
-
-
-
-
     @Transactional(readOnly = true)
     @Cacheable(value = "products", key = "#id")
     public ProductResponse getProductById(UUID id){
         log.info("Cache miss for product id: {}. Fetching from Database...", id);
-
         return productRepository.findById(id)
+                .filter(product -> product.getStatus() == ProductStatus.PUBLISHED)
                 .map(ProductResponse::fromEntity)
-                .orElseThrow(() -> new RuntimeException("Product not found with id: " + id));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Product not found with id: " + id
+                ));
     }
 
     @Transactional
@@ -88,6 +92,17 @@ public class ProductService {
     public void deleteProduct(UUID id){
         log.info("Evicting product id: {} from cache and database...", id);
         productRepository.deleteById(id);
+    }
+
+    @Transactional(readOnly = true)
+    public ProductResponse getProductForCheckout(UUID id){
+        return productRepository.findById(id)
+                .filter(product -> product.getStatus() == ProductStatus.PUBLISHED)
+                .map(ProductResponse::fromEntity)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Product not found with id: " + id
+                ));
     }
 
 

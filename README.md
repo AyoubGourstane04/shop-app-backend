@@ -12,6 +12,7 @@ The project implements real-world backend engineering patterns, including **Doma
 | Database | PostgreSQL 16, Spring Data JPA |
 | Caching | Redis 7, Spring Cache |
 | Migrations | Flyway |
+| Security | Spring Security, JWT |
 | Resilience | Resilience4j |
 | Monitoring | Spring Boot Actuator, Micrometer, SLF4J MDC |
 | DevOps | Docker, Docker Compose, Maven |
@@ -26,6 +27,7 @@ src/main/java/com/example/shop_app/
 ├── inventory/       # Stock management and reservations
 ├── order/           # Checkout and order lifecycle
 ├── payment/         # Payment processing and compensation
+├── users/           # Authentication and customer accounts
 └── common/          # Shared infrastructure
     ├── config/
     ├── domain/
@@ -45,7 +47,8 @@ Prevents overselling through **atomic conditional SQL updates**, ensuring stock 
 
 - Atomic stock reservations at the database level.
 - Two-phase inventory lifecycle: `RESERVED → COMMITTED / RELEASED`.
-- Automatic stock restoration following payment failures.
+- Automatic stock restoration following confirmed payment declines.
+- Transactional stock updates with database quantity constraints.
 
 ### Redis Caching
 
@@ -57,11 +60,12 @@ Implements the **Cache-Aside pattern** to improve product retrieval performance.
 
 ### API Idempotency
 
-Uses Redis-backed request coordination and the `Idempotency-Key` header to handle duplicate checkout and payment requests.
+Uses the `Idempotency-Key` header and PostgreSQL unique constraints to persist checkout and payment identities alongside transactional business changes. Redis remains dedicated to catalog caching in these flows.
 
-- Prevents duplicate order processing.
-- Returns stored responses for completed requests.
-- Handles concurrent duplicate requests with `409 Conflict`.
+- Prevents duplicate orders and payment records, including after application restarts.
+- Returns existing orders or payments when the same key and matching request are replayed.
+- Rejects conflicting key reuse with `409 Conflict`.
+- Uses early database constraint checks and pessimistic order locking to coordinate concurrent payment requests.
 
 ### Transactional Outbox
 
@@ -74,8 +78,21 @@ A scheduled processor publishes pending events asynchronously, supporting reliab
 Implements Saga-style compensating operations to maintain consistency between payments, orders, and inventory.
 
 - **Payment successful:** Confirm order and commit reserved stock.
-- **Payment failed:** Cancel order and release reserved stock.
-- **Resilience4j Circuit Breaker:** Protects against downstream payment service failures.
+- **Payment declined:** Cancel order and release reserved stock.
+- **Gateway exception:** Roll back local payment processing, leaving the order pending and stock reserved.
+- **Resilience4j Circuit Breaker:** Protects the simulated payment gateway rather than the entire business transaction.
+- Payment replay returns the existing result without repeating stock commitment or compensation.
+
+### Authentication & Customer Orders
+
+- JWT-based registration and login with stateless Spring Security.
+- Role-based access control for administrative product and inventory operations.
+- Public catalog, stock checks and guest checkout.
+- Authenticated checkout derives customer identity from the security context; guest checkout uses a server-generated identity.
+- Orders persist a shipping address snapshot (PostgreSQL JSONB) and distinguish guest orders from registered customer orders.
+- Authenticated customers can retrieve their own order history.
+
+> **Deployment note:** Payments are simulated. Payment ownership checks for guest and registered orders, abandoned reservation expiration, and end-to-end verification remain outstanding. Real payment integration requires provider-side idempotency and reconciliation.
 
 ### Observability
 
@@ -148,7 +165,7 @@ This starts the configured PostgreSQL and Redis services.
 .\mvnw.cmd spring-boot:run
 ```
 
-Flyway automatically applies pending database migrations during startup.
+Flyway automatically applies pending database migrations during startup. Migrations V1–V8 cover the core schema, outbox, users, storefront catalog and seed data, shipping and checkout keys, schema integrity, and guest order identification.
 
 **Default API URL:** `http://localhost:8080`
 
@@ -156,13 +173,13 @@ Flyway automatically applies pending database migrations during startup.
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/api/v1/products` | Create a product |
-| `POST` | `/api/v1/inventory/{id}/initialize` | Initialize product stock |
-| `POST` | `/api/v1/orders/checkout` | Create an idempotent order |
+| `POST` | `/api/v1/auth/register` | Register a customer |\n| `POST` | `/api/v1/auth/login` | Authenticate and obtain a JWT |\n| `GET` | `/api/v1/users/me` | Retrieve authenticated user profile |\n| `GET` | `/api/v1/products` | Browse published products |\n| `GET` | `/api/v1/products/{id}` | Retrieve product details |\n| `POST` | `/api/v1/products` | Create a product (admin) |
+| `POST` | `/api/v1/inventory/{id}/initialize` | Initialize product stock (admin) |
+| `POST` | `/api/v1/inventory/batch-check` | Check stock for multiple products |\n| `POST` | `/api/v1/orders/checkout` | Create an idempotent guest or customer order |\n| `GET` | `/api/v1/orders/my-orders` | Retrieve authenticated customer orders |
 | `POST` | `/api/v1/payments/{orderId}` | Process order payment |
 | `GET` | `/actuator/health` | Application health check |
 
-Checkout and payment requests support the `Idempotency-Key` header to handle retries safely.
+Checkout and payment requests require the `Idempotency-Key` header. Reuse the same key and request payload when retrying the same operation. Authenticated requests use `Authorization: Bearer <token>`. Checkout requests include currency, items and shipping information; customer identity is resolved by the backend.
 
 ### Order Processing Flow
 
@@ -170,15 +187,19 @@ Checkout and payment requests support the `Idempotency-Key` header to handle ret
 
 `Checkout → Reserve Stock → Process Payment → Confirm Order`
 
-**Failed payment:**
+**Confirmed payment decline:**
 
-`Checkout → Reserve Stock → Payment Failed → Release Stock → Cancel Order`
+`Checkout → Reserve Stock → Payment Declined → Release Stock → Cancel Order`
+
+**Gateway unavailable:**
+
+`Checkout → Reserve Stock → Gateway Exception → Roll Back Payment → Order Remains Pending`
 
 ## Design Principles
 
 - **Domain-Driven Design:** Clear boundaries between business modules.
 - **Data Consistency:** ACID transactions and transactional outbox.
-- **Concurrency Safety:** Atomic inventory operations.
+- **Concurrency Safety:** Atomic inventory operations, database uniqueness and entity locking.
 - **Fault Tolerance:** Circuit Breaker and compensation workflows.
 - **Performance:** Redis caching and cache invalidation.
 - **Maintainability:** Modular architecture and separation of concerns.

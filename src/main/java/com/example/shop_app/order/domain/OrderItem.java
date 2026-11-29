@@ -2,6 +2,7 @@ package com.example.shop_app.order.domain;
 
 import com.example.shop_app.common.domain.BaseEntity;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Positive;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -23,10 +24,11 @@ public class OrderItem extends BaseEntity {
     @Column(name = "product_id", nullable = false)
     private UUID productId;
 
+    @Positive
     @Column(name = "quantity", nullable = false)
     private int quantity;
 
-    @Column(name = "unit_price", nullable = false, precision = 12, scale = 3)
+    @Column(name = "unit_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal unitPrice;
 
     @Column(name = "product_name", nullable = false)

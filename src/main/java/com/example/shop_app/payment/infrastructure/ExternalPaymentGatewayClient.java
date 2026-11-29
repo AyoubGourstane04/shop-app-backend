@@ -1,5 +1,7 @@
 package com.example.shop_app.payment.infrastructure;
 
+import com.example.shop_app.payment.domain.PaymentGatewayUnavailableException;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -12,6 +14,7 @@ public class ExternalPaymentGatewayClient {
 
     public record GatewayResponse(boolean successful, String transactionId, String errorMessage){}
 
+    @CircuitBreaker(name = "paymentGateway")
     public GatewayResponse charge(BigDecimal amount, String currency, String paymentMethod){
         log.info("Contacting external payment gateway for amount: {} {} via {}", amount, currency, paymentMethod);
 
@@ -23,7 +26,14 @@ public class ExternalPaymentGatewayClient {
         if("TIMEOUT".equalsIgnoreCase(paymentMethod)){
             try {
                 Thread.sleep(5000);
-            } catch (InterruptedException ignored) {}
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+
+                throw new PaymentGatewayUnavailableException("Payment request interrupted", ex);
+            }
+            throw new PaymentGatewayUnavailableException(
+                    "Payment gateway timed out"
+            );
         }
 
         String txId = "tx_" + UUID.randomUUID().toString().replace("-", "").substring(0,16);

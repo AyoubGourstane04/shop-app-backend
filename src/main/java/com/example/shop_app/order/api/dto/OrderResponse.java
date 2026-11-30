@@ -16,7 +16,8 @@ public record OrderResponse(
     BigDecimal totalAmount,
     String currency,
     List<OrderItemResponse> items,
-    Instant createdAt
+    Instant createdAt,
+    Instant expiresAt
 ) {
     public static OrderResponse fromEntity(Order order){
         List<OrderItemResponse> itemResponses = order.getItems()
@@ -36,7 +37,8 @@ public record OrderResponse(
                 order.getTotalAmount(),
                 order.getCurrency(),
                 itemResponses,
-                order.getCreatedAt()
+                order.getCreatedAt(),
+                order.getExpiresAt()
         );
     }
 }

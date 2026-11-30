@@ -9,7 +9,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
-
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -49,6 +49,10 @@ public class Order extends BaseEntity {
 
     @Column(name = "is_guest", nullable = false)
     private boolean guest = false;
+
+    @Column(name = "expires_at")
+    private Instant expiresAt;
+
 
     public Order(UUID customerId, String currency){
         this.orderNumber = "ORD-" + UUID.randomUUID().toString().substring(0,8).toUpperCase();

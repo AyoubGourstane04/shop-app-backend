@@ -1,5 +1,6 @@
 package com.example.shop_app.payment.application;
 
+import com.example.shop_app.common.security.GuestCheckoutTokenService;
 import com.example.shop_app.inventory.application.InventoryService;
 import com.example.shop_app.common.metrics.MetricService;
 import com.example.shop_app.order.domain.Order;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.Objects;
 import java.util.Set;
@@ -33,10 +35,11 @@ public class PaymentService {
     private final InventoryService inventoryService;
     private final ExternalPaymentGatewayClient gatewayClient;
     private final MetricService metricService;
+    private final GuestCheckoutTokenService guestCheckoutTokenService;
     private static final Set<String> SUPPORTED_PAYMENT_METHODS = Set.of("CARD", "FAIL_CARD", "TIMEOUT");
 
     @Transactional
-    public Payment processPayment(UUID orderId, String idempotencyKey, String paymentMethod){
+    public Payment processPayment(UUID orderId, String idempotencyKey, String paymentMethod, UUID customerId, String guestToken){
         if(idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 128){
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -51,11 +54,14 @@ public class PaymentService {
             );
         }
 
-        Order order = orderRepository.findByIdForPayment(orderId)
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Order not found"
                 ));
+
+        verifyOrderOwnership(order, customerId, guestToken);
+
 
         var existing = paymentRepository.findByIdempotencyKey(idempotencyKey);
 
@@ -78,6 +84,15 @@ public class PaymentService {
                     "Order is no longer awaiting payment"
             );
         }
+
+        if (order.getExpiresAt() == null
+                || !order.getExpiresAt().isAfter(Instant.now())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Order reservation has expired"
+            );
+        }
+
 
         Payment payment;
 
@@ -156,4 +171,17 @@ public class PaymentService {
         log.info("Saga Compensation Complete: Released stock back to inventory for Order {}.", order.getOrderNumber());
     }
 
+    private void verifyOrderOwnership(Order order, UUID customerId, String guestToken){
+        boolean authorized;
+
+        if(order.isGuest()){
+            authorized = customerId == null && guestCheckoutTokenService.isTokenValid(guestToken, order.getId());
+        }else{
+            authorized = customerId != null && customerId.equals(order.getId());
+        }
+
+        if(!authorized){
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,  "Order not found");
+        }
+    }
 }

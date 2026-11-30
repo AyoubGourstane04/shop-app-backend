@@ -59,3 +59,10 @@ security:
   jwt:
     secret-key: ${JWT_SECRET_KEY}
     expiration-time: 86400000
+  guest-checkout:
+    secret-key: ${GUEST_CHECKOUT_SECRET_KEY}
+    expiration-time: 3600000
+shop:
+  order:
+    reservation-duration: 15m
+    expiration-check-interval: 30000

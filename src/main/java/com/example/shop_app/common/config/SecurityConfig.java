@@ -46,7 +46,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders/checkout").permitAll()
                         .requestMatchers(HttpMethod.GET,"/api/v1/orders/my-orders").authenticated()
                         // payments
-                        .requestMatchers(HttpMethod.POST, "/api/v1/payments/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/payments/{orderId}").permitAll()
                         // users
                         .requestMatchers("/api/v1/users/**").authenticated()
                         // actuator
@@ -64,8 +64,8 @@ public class SecurityConfig {
         CorsConfiguration corsConfig = new CorsConfiguration();
         corsConfig.setAllowedOrigins(List.of("http://localhost:5173"));
         corsConfig.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
-        corsConfig.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-Id"));
-        corsConfig.setExposedHeaders(List.of("Idempotency-Key", "X-Correlation-Id"));
+        corsConfig.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-Id", "X-Guest-Checkout-Token"));
+        corsConfig.setExposedHeaders(List.of("Idempotency-Key", "X-Correlation-Id", "X-Guest-Checkout-Token"));
         corsConfig.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

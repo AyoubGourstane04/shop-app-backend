@@ -21,12 +21,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -41,6 +44,8 @@ public class OrderService {
     private final OutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
     private final MetricService metricService;
+    @Value("${shop.order.reservation-duration:15m}")
+    private Duration reservationDuration;
 
     @Transactional
     public OrderResponse processCheckout(String idempotencyKey, UUID customerId, CheckoutRequest request){
@@ -49,6 +54,21 @@ public class OrderService {
                     HttpStatus.BAD_REQUEST,
                     "Invalid checkout key"
             );
+        }
+
+        if(customerId == null){
+            try{
+                UUID key = UUID.fromString(idempotencyKey);
+
+                if(key.version() != 4 || key.variant() != 2 || !key.toString().equalsIgnoreCase(idempotencyKey)){
+                    throw new IllegalArgumentException();
+                }
+            }catch (IllegalArgumentException exception){
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Guest checkout requires a UUID v4 idempotency key"
+                );
+            }
         }
 
         var shipping = request.shipping();
@@ -112,6 +132,9 @@ public class OrderService {
         order.setGuest(guestCheckout);
         order.setShipping(address);
         order.setCheckoutKey(idempotencyKey);
+        order.setExpiresAt(
+                Instant.now().plus(reservationDuration)
+        );
 
         try {
             order = orderRepository.saveAndFlush(order);

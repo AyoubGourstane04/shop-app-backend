@@ -57,6 +57,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         } catch (Exception e) {
             log.warn("Cannot authenticate request with JWT: {}", e.getMessage());
+            SecurityContextHolder.clearContext();
+            response.sendError(
+                    HttpServletResponse.SC_UNAUTHORIZED,
+                    "Invalid or expired authentication token"
+            );
+            return;
         }
         filterChain.doFilter(request, response);
     }

@@ -5,8 +5,12 @@ import com.example.shop_app.inventory.domain.Inventory;
 import com.example.shop_app.inventory.infrastructure.InventoryRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -22,13 +26,50 @@ public class InventoryService {
     @Transactional
     public void initialize(UUID productId, int quantity){
         if (quantity < 0) {
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
                     "Initial inventory cannot be negative"
             );
         }
 
+        if(inventoryRepository.existsByProductId(productId)){
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Inventory already initialized"
+            );
+        }
+
         Inventory inventory = new Inventory(productId, quantity);
-        inventoryRepository.save(inventory);
+
+        try {
+            inventoryRepository.saveAndFlush(inventory);
+
+        } catch (DataIntegrityViolationException ex) {
+
+            if (ex.getCause() instanceof
+                    ConstraintViolationException violation) {
+
+                if ("inventory_product_id_key".equals(
+                        violation.getConstraintName()
+                )) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Inventory already initialized"
+                    );
+                }
+
+                if ("fk_inventory_product".equals(
+                        violation.getConstraintName()
+                )) {
+                    throw new ResponseStatusException(
+                            HttpStatus.NOT_FOUND,
+                            "Product not found"
+                    );
+                }
+            }
+
+            throw ex;
+        }
         log.info("Initialized inventory for product {} with {} units", productId, quantity);
     }
 
@@ -75,7 +116,10 @@ public class InventoryService {
     @Transactional(readOnly = true)
     public Inventory getStock(UUID productId){
         return inventoryRepository.findByProductId(productId).orElseThrow(
-                () -> new IllegalArgumentException("No inventory record for product " + productId)
+                () ->  new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Inventory not found"
+                )
         );
     }
 

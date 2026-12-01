@@ -1,5 +1,6 @@
 package com.example.shop_app.inventory.api;
 
+import com.example.shop_app.inventory.api.dto.InventoryResponse;
 import com.example.shop_app.inventory.application.InventoryService;
 import com.example.shop_app.inventory.domain.Inventory;
 import lombok.RequiredArgsConstructor;
@@ -22,16 +23,10 @@ public class InventoryController {
         inventoryService.initialize(productId, quantity);
     }
 
-    @PostMapping("/{productId}/reserve")
-    @ResponseStatus(HttpStatus.OK)
-    public void reserve(@PathVariable UUID productId, @RequestParam int quantity){
-        inventoryService.reserveStock(productId, quantity);
-    }
-
     @GetMapping("/{productId}")
     @ResponseStatus(HttpStatus.OK)
-    public Inventory getStock(@PathVariable UUID productId){
-        return inventoryService.getStock(productId);
+    public InventoryResponse getStock(@PathVariable UUID productId){
+        return InventoryResponse.fromEntity(inventoryService.getStock(productId));
     }
 
     @PostMapping("/batch-check")

@@ -1,7 +1,9 @@
 package com.example.shop_app.inventory.infrastructure;
 
 import com.example.shop_app.inventory.domain.Inventory;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -15,8 +17,9 @@ import java.util.UUID;
 @Repository
 public interface InventoryRepository extends JpaRepository<Inventory, UUID> {
     Optional<Inventory> findByProductId(UUID productId);
-
     List<Inventory> findByProductIdIn(Collection<UUID> productIds);
+    boolean existsByProductId(UUID productId);
+
 
     // ATOMIC RESERVE
     @Modifying(flushAutomatically = true)
@@ -52,6 +55,13 @@ public interface InventoryRepository extends JpaRepository<Inventory, UUID> {
         WHERE i.productId = :productId AND i.reservedQuantity >= :quantity
     """)
     int commitStock(@Param("productId") UUID productId, @Param("quantity") int quantity);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT i FROM Inventory i WHERE i.productId = :productId
+""")
+    Optional<Inventory> findByProductIdForUpdate(@Param("productId") UUID productId);
+
 
 
 }

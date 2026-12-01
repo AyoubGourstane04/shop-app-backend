@@ -177,7 +177,7 @@ public class PaymentService {
         if(order.isGuest()){
             authorized = customerId == null && guestCheckoutTokenService.isTokenValid(guestToken, order.getId());
         }else{
-            authorized = customerId != null && customerId.equals(order.getId());
+            authorized = customerId != null && customerId.equals(order.getCustomerId());
         }
 
         if(!authorized){

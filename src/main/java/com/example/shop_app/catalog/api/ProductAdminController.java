@@ -66,10 +66,6 @@ public class ProductAdminController {
     }
 
 
-
-
-
-
     @GetMapping("/{id}")
     public ProductResponse getProduct(@PathVariable UUID id){
         return productService.getAdminProductById(id);

@@ -1,6 +1,7 @@
 package com.example.shop_app.common.config;
 
 import com.example.shop_app.common.filter.JwtAuthenticationFilter;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -56,6 +57,14 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 
                         .anyRequest().denyAll()
+                )
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(
+                                ((request, response, authException) -> response.setStatus(HttpServletResponse.SC_UNAUTHORIZED))
+                        )
+                        .accessDeniedHandler(
+                                ((request, response, accessDeniedException) ->  response.setStatus(HttpServletResponse.SC_FORBIDDEN))
+                        )
                 );
 
         return http.build();

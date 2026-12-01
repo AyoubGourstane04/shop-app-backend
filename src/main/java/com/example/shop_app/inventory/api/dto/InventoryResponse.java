@@ -11,7 +11,7 @@ public record InventoryResponse(
 ) {
     public static InventoryResponse fromEntity(Inventory inventory){
         return new InventoryResponse(
-                inventory.getId(),
+                inventory.getProductId(),
                 inventory.getAvailableQuantity(),
                 inventory.getReservedQuantity()
         );

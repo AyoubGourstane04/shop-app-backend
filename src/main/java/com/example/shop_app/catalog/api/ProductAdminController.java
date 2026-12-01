@@ -30,7 +30,7 @@ public class ProductAdminController {
             @RequestParam(required = false)
             String query,
 
-            @RequestParam(required = false)
+            @RequestParam(name = "category", required = false)
             String categoryId,
 
             @RequestParam(required = false)
@@ -80,7 +80,7 @@ public class ProductAdminController {
         return productService.updateProduct(id, request);
     }
 
-    @PatchMapping("/status/{id}")
+    @PatchMapping("/{id}/status")
     public ProductResponse updateProductStatus(@PathVariable UUID id, @Valid @RequestBody UpdateProductStatusRequest request){
         return productService.updateProductStatus(id, request.status());
     }

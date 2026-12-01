@@ -27,10 +27,12 @@ public class ProductSpecification {
             }
 
             if(query != null && !query.trim().isEmpty()){
-                String pattern = "%" + query.trim().toLowerCase() + "%";
+                String pattern = "%" + query.trim().toLowerCase(Locale.ROOT) + "%";
                 Predicate nameMatch = criteriaBuilder.like(criteriaBuilder.lower(root.get("name")), pattern);
                 Predicate descMatch = criteriaBuilder.like(criteriaBuilder.lower(root.get("description")), pattern);
-                predicates.add(criteriaBuilder.or(nameMatch, descMatch));
+                Predicate skuMatch = criteriaBuilder.like(criteriaBuilder.lower(root.get("sku")),pattern);
+                predicates.add(criteriaBuilder.or(nameMatch, descMatch, skuMatch));
+
             }
 
             if(categoryId != null && !categoryId.trim().isEmpty()){

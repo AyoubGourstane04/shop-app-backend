@@ -12,4 +12,5 @@ import java.util.UUID;
 public interface ProductRepository extends JpaRepository<Product, UUID>, JpaSpecificationExecutor<Product> {
     Optional<Product> findBySku(String sku);
     boolean existsBySku(String sku);
+    boolean existsBySkuAndIdNot(String sku, UUID id);
 }

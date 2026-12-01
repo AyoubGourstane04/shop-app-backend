@@ -52,6 +52,8 @@ public class SecurityConfig {
                         // actuator
                         .requestMatchers("/actuator/health").permitAll()
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
+                        // admin specific endpoint
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 
                         .anyRequest().denyAll()
                 );

@@ -21,7 +21,7 @@ public record AdminOrderResponse(
         CustomerSummary customer
 ) {
     public static AdminOrderResponse fromEntity(Order order, CustomerSummary customer){
-        OrderResponse response = OrderResponse.fromEntity(new Order());
+        OrderResponse response = OrderResponse.fromEntity(order);
         return new AdminOrderResponse(
                 response.id(),
                 response.orderNumber(),

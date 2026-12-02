@@ -66,3 +66,5 @@ shop:
   order:
     reservation-duration: 15m
     expiration-check-interval: 30000
+  inventory:
+    low-stock-threshold: 5

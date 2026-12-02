@@ -1,5 +1,6 @@
 package com.example.shop_app.inventory.infrastructure;
 
+import com.example.shop_app.catalog.domain.ProductStatus;
 import com.example.shop_app.inventory.domain.Inventory;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -57,11 +58,36 @@ public interface InventoryRepository extends JpaRepository<Inventory, UUID> {
     int commitStock(@Param("productId") UUID productId, @Param("quantity") int quantity);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
-        SELECT i FROM Inventory i WHERE i.productId = :productId
-""")
+    @Query("SELECT i FROM Inventory i WHERE i.productId = :productId")
     Optional<Inventory> findByProductIdForUpdate(@Param("productId") UUID productId);
 
+    @Query("""
+        SELECT COUNT(i) FROM Inventory i
+        WHERE i.availableQuantity > 0
+            AND  i.availableQuantity <= :threshold
+            AND EXISTS (
+                SELECT p.id FROM Product p
+                WHERE p.id = i.productId
+                AND p.status = :status
+            )
+    """)
+    long countLowStock(
+            @Param("threshold") int threshold,
+            @Param("status") ProductStatus status
+    );
+
+    @Query("""
+        SELECT COUNT(i) FROM Inventory i
+        WHERE i.availableQuantity = 0
+            AND EXISTS (
+                SELECT p.id FROM Product p
+                WHERE p.id = i.productId
+                AND p.status = :status
+            )
+    """)
+    long countSoldOut(
+            @Param("status") ProductStatus status
+    );
 
 
 }

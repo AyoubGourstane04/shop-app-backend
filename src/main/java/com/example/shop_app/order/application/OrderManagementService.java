@@ -114,7 +114,7 @@ public class OrderManagementService {
             );
         }
 
-        if(!paymentRepository.findByOrderId(orderId).isPresent()){
+        if(paymentRepository.findByOrderId(orderId).isPresent()){
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Order has an existing payment record"

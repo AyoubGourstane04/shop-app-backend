@@ -53,7 +53,7 @@ public class AdminOrderController {
         return orderManagementService.getAdminOrders(query, status, pageable);
     }
 
-    @GetMapping("/{id}/cancel")
+    @GetMapping("/{id}")
     public OrderDetailResponse getOrder(@PathVariable UUID id){
         return orderManagementService.getAdminOrder(id);
     }

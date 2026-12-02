@@ -10,7 +10,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
-import java.security.Key;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,6 +28,7 @@ public class JwtService {
         Map<String, Object> extraClaims = new HashMap<>();
         extraClaims.put("userId", user.getId().toString());
         extraClaims.put("role", user.getRole().name());
+        extraClaims.put("tokenVersion", user.getTokenVersion());
         return buildToken(extraClaims, user.getUsername(), jwtExpiration);
     }
 
@@ -56,9 +56,25 @@ public class JwtService {
         return claimsResolver.apply(claims);
     }
 
-    public boolean isTokenValid(String token, UserDetails userDetails){
-        final String username = extractUsername(token);
-        return (username.equals(userDetails.getUsername())) && !isTokenExpired(token);
+    public boolean isTokenValid(String token, UserDetails userDetails) {
+
+        if (!(userDetails instanceof User user)) {
+            return false;
+        }
+
+        Claims claims = extractAllClaims(token);
+
+        Long tokenVersion = claims.get("tokenVersion", Long.class);
+        String username = claims.getSubject();
+        String userId = claims.get("userId", String.class);
+        Date expiration = claims.getExpiration();
+
+        return tokenVersion != null
+                && user.getUsername().equals(username)
+                && user.getId().toString().equals(userId)
+                && tokenVersion.longValue() == user.getTokenVersion()
+                && expiration != null
+                && expiration.after(new Date());
     }
 
     public boolean isTokenExpired(String token){

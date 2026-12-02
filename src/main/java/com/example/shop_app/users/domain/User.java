@@ -38,6 +38,10 @@ public class User extends BaseEntity implements UserDetails {
     @Column(nullable = false, length = 32)
     private UserRole role = UserRole.CUSTOMER;
 
+    @Column(name = "token_version", nullable = false)
+    private long tokenVersion = 0;
+
+
     public User(String email, String passwordHash, String firstName, String lastName, String phone, UserRole role){
         this.email = email;
         this.passwordHash = passwordHash;

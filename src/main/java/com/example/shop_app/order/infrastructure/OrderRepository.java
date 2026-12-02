@@ -4,20 +4,18 @@ import com.example.shop_app.order.domain.Order;
 import com.example.shop_app.order.domain.OrderStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.EntityGraph;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface OrderRepository extends JpaRepository<Order, UUID> {
+public interface OrderRepository extends JpaRepository<Order, UUID>, JpaSpecificationExecutor<Order> {
     Optional<Order> findByOrderNumber(String orderNumber);
     Optional<Order> findByCheckoutKey(String checkoutKey);
 
@@ -40,4 +38,8 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
             @Param("now") Instant now,
             Pageable pageable
             );
+
+    @EntityGraph(attributePaths = "items")
+    @Query("SELECT DISTINCT o from Order o WHERE o.id IN :ids")
+    List<Order> findAllWithItemsById(@Param("id")Collection<UUID> ids);
 }

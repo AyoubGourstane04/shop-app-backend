@@ -1,8 +1,8 @@
 package com.example.shop_app.payment.application;
 
-import com.example.shop_app.common.security.GuestCheckoutTokenService;
 import com.example.shop_app.inventory.application.InventoryService;
 import com.example.shop_app.common.metrics.MetricService;
+import com.example.shop_app.order.application.OrderAccessService;
 import com.example.shop_app.order.domain.Order;
 import com.example.shop_app.order.domain.OrderItem;
 import com.example.shop_app.order.domain.OrderStatus;
@@ -35,7 +35,7 @@ public class PaymentService {
     private final InventoryService inventoryService;
     private final ExternalPaymentGatewayClient gatewayClient;
     private final MetricService metricService;
-    private final GuestCheckoutTokenService guestCheckoutTokenService;
+    private final OrderAccessService orderAccessService;
     private static final Set<String> SUPPORTED_PAYMENT_METHODS = Set.of("CARD", "FAIL_CARD", "TIMEOUT");
 
     @Transactional
@@ -60,7 +60,7 @@ public class PaymentService {
                         "Order not found"
                 ));
 
-        verifyOrderOwnership(order, customerId, guestToken);
+        orderAccessService.verifyOrderOwnership(order, customerId, guestToken);
 
 
         var existing = paymentRepository.findByIdempotencyKey(idempotencyKey);
@@ -171,17 +171,4 @@ public class PaymentService {
         log.info("Saga Compensation Complete: Released stock back to inventory for Order {}.", order.getOrderNumber());
     }
 
-    private void verifyOrderOwnership(Order order, UUID customerId, String guestToken){
-        boolean authorized;
-
-        if(order.isGuest()){
-            authorized = customerId == null && guestCheckoutTokenService.isTokenValid(guestToken, order.getId());
-        }else{
-            authorized = customerId != null && customerId.equals(order.getCustomerId());
-        }
-
-        if(!authorized){
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,  "Order not found");
-        }
-    }
 }

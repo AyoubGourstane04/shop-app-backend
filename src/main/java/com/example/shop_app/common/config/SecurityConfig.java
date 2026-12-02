@@ -46,6 +46,9 @@ public class SecurityConfig {
                         // orders
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders/checkout").permitAll()
                         .requestMatchers(HttpMethod.GET,"/api/v1/orders/my-orders").authenticated()
+                        .requestMatchers(HttpMethod.GET,"/api/v1/orders/{id}").permitAll()
+                        .requestMatchers(HttpMethod.POST,"/api/v1/orders/{id}/cancel").authenticated()
+
                         // payments
                         .requestMatchers(HttpMethod.POST, "/api/v1/payments/{orderId}").permitAll()
                         // users

@@ -2,7 +2,9 @@ package com.example.shop_app.order.api;
 
 import com.example.shop_app.common.security.GuestCheckoutTokenService;
 import com.example.shop_app.order.api.dto.CheckoutRequest;
+import com.example.shop_app.order.api.dto.OrderDetailResponse;
 import com.example.shop_app.order.api.dto.OrderResponse;
+import com.example.shop_app.order.application.OrderManagementService;
 import com.example.shop_app.order.application.OrderService;
 import com.example.shop_app.order.domain.Order;
 import com.example.shop_app.users.domain.User;
@@ -22,6 +24,7 @@ import java.util.UUID;
 public class OrderController {
     private final OrderService orderService;
     private final GuestCheckoutTokenService guestCheckoutTokenService;
+    private final OrderManagementService orderManagementService;
 
     @PostMapping("/checkout")
     @ResponseStatus(HttpStatus.CREATED)
@@ -56,5 +59,42 @@ public class OrderController {
     public List<OrderResponse> getMyOrders(@AuthenticationPrincipal User currentUser){
         return orderService.getUserOrders(currentUser.getId());
     }
+
+    @GetMapping("/{id}")
+    public OrderDetailResponse getOrder(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User currentUser,
+            @RequestHeader(
+                    value = "X-Guest-Checkout-Token",
+                    required = false
+            )
+            String guestToken
+    ){
+        UUID customerId = currentUser != null
+                ? currentUser.getId()
+                : null;
+
+        return orderManagementService.getAuthorizedOrder(id, customerId,guestToken);
+    }
+
+    @PostMapping("/{id}/cancel")
+    public OrderResponse cancelOrder(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User currentUser,
+            @RequestHeader(
+                    value = "X-Guest-Checkout-Token",
+                    required = false
+            )
+            String guestToken
+    ){
+        UUID customerId = currentUser != null
+                ? currentUser.getId()
+                : null;
+
+        return orderManagementService.cancelOrder(id, customerId,guestToken);
+    }
+
+
+
 
 }

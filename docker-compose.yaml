@@ -1,8 +1,6 @@
 services:
   shop-app:
     image: postgres:16
-    container_name: shop-app
-
     ports:
       - "${DB_PORT}:5432"
 
@@ -14,7 +12,6 @@ services:
       - postgres_data:/var/lib/postgresql/data
   redis:
     image: redis:7-alpine
-    container_name: shop-redis
     ports:
       - "${REDIS_PORT}:6379"
     volumes:

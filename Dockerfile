@@ -21,7 +21,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --system spring \
-    && useradd --system -gid spring spring \
+    && useradd --system --gid spring spring
 
 COPY --from=build /app/target/shop-app-0.0.1-SNAPSHOT.jar /app/app.jar
 

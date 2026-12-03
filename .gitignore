@@ -32,4 +32,27 @@ build/
 ### VS Code ###
 .vscode/
 
+### Environment Variables ###
 .env
+.env.*
+!.env.example
+
+### Local Docker Overrides ###
+compose.override.yaml
+docker-compose.override.yml
+docker-compose.override.yaml
+
+### Database Backups ###
+backups/
+*.dump
+*.backup
+
+### Logs ###
+*.log
+logs/
+
+### Private Keys and Keystores ###
+*.pem
+*.key
+*.p12
+*.jks

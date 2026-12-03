@@ -31,7 +31,7 @@ public class RedisConfig {
 
         objectMapper.activateDefaultTyping(
                 BasicPolymorphicTypeValidator.builder()
-                        .allowIfBaseType("com.example.shop_app.catalog.api.dto.")
+                        .allowIfSubType("com.example.shop_app.catalog.api.dto.")
                         .allowIfSubType("java.time.")
                         .allowIfSubType("java.util.")
                         .allowIfSubType("java.math.")

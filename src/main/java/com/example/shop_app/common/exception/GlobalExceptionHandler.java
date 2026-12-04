@@ -1,5 +1,6 @@
 package com.example.shop_app.common.exception;
 
+import com.example.shop_app.common.storage.exception.ImageStorageException;
 import com.example.shop_app.inventory.domain.InsufficientStockException;
 import com.example.shop_app.payment.domain.PaymentGatewayUnavailableException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
@@ -8,7 +9,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
+
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -72,5 +75,20 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(ImageStorageException.class)
+    public ProblemDetail handleImageStorageException(ImageStorageException ex){
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.BAD_GATEWAY);
+        problem.setTitle("Image Storage Error");
+        problem.setDetail("Image storage service is unavailable");
+        return problem;
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ProblemDetail handleMaxUploadSize(MaxUploadSizeExceededException ex){
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.PAYLOAD_TOO_LARGE);
+        problem.setTitle("File Too Large");
+        problem.setDetail("Image must not exceed 5 MB");
+        return problem;
+    }
 
 }

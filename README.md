@@ -1,343 +1,206 @@
 # Form & Field — E-Commerce Backend
 
-A modular e-commerce backend built with **Java 21, Spring Boot, PostgreSQL, and Redis**, focusing on data consistency, concurrency safety, fault tolerance, security, and clean software architecture.
+A full-featured e-commerce REST API built with Spring Boot and Java 21, designed around a modular monolith architecture with transactional consistency, secure authentication, inventory management and cloud-native deployment.
 
-The project implements real-world backend engineering patterns, including Domain-Driven Design (DDD), atomic inventory management, Cache-Aside, API idempotency, Transactional Outbox, and Saga-style compensating transactions.
+**Live application:** [formandfield.dpdns.org](https://formandfield.dpdns.org)  
+**Frontend repository:** [shop-app-frontend](https://github.com/AyoubGourstane04/shop-app-frontend)
 
-## Tech Stack
+## Features
 
-| Category | Technologies |
+- JWT authentication and role-based access control.
+- Product catalog, categories and inventory management.
+- Authenticated and guest checkout.
+- Idempotent order creation and payment processing.
+- Simulated payment gateway with compensating transactions.
+- Automatic expiration of unpaid orders and inventory reservations.
+- Redis caching and Flyway database migrations.
+- Administration endpoints for products, inventory, orders and payments.
+- Cloudflare R2 image storage with CDN delivery.
+
+## Technology Stack
+
+| Layer | Technologies |
 |---|---|
 | Backend | Java 21, Spring Boot 3.4 |
-| Database | PostgreSQL 16, Spring Data JPA, Hibernate |
-| Caching | Redis 7, Spring Cache |
-| Migrations | Flyway |
-| Security | Spring Security, JWT, BCrypt |
+| Security | Spring Security, JWT |
+| Persistence | Spring Data JPA, Hibernate, PostgreSQL 16 |
+| Database migrations | Flyway |
+| Caching | Redis 7 |
 | Resilience | Resilience4j |
-| Observability | Spring Boot Actuator, Micrometer, SLF4J MDC |
-| DevOps | Docker, Docker Compose, Maven |
+| Object storage | Cloudflare R2, AWS SDK for Java |
+| Containerization | Docker, Docker Compose |
+| Reverse proxy | Nginx |
+| Cloud infrastructure | Oracle Cloud Infrastructure (OCI) |
+| DNS, TLS and CDN | Cloudflare |
+| Build tool | Maven |
 
-## Architecture
+## Software Architecture
 
-The application follows a **modular monolith architecture** inspired by Domain-Driven Design, with business functionality organized into modules with clearly defined responsibilities.
+The backend follows a modular monolith architecture, separating business responsibilities into distinct domains:
+
+- **Catalog:** Product and category management.
+- **Inventory:** Stock availability, reservations and adjustments.
+- **Order:** Checkout, order lifecycle and reservation expiration.
+- **Payment:** Idempotent payment processing and compensation.
+- **User:** Authentication, authorization and account management.
+- **Admin:** Administrative operations and reporting.
+- **Common:** Shared infrastructure, security, metrics and object storage.
+
+### Design Principles
+
+- Transactional consistency and compensating operations.
+- Idempotency for checkout and payment requests.
+- Optimistic and pessimistic locking for concurrent operations.
+- Transactional outbox pattern.
+- Cache eviction following product modifications.
+- Circuit breaker protection for simulated payment gateway failures.
+
+## Cloud Architecture
 
 ```text
-src/main/java/com/example/shop_app/
-├── catalog/       # Product catalog, lifecycle, and caching
-├── inventory/     # Stock reservations and audited adjustments
-├── order/         # Checkout, order lifecycle, and expiration
-├── payment/       # Payment processing and monitoring
-├── users/         # Authentication and account management
-├── admin/         # Dashboard and business statistics
-└── common/        # Shared infrastructure
-    ├── config/
-    ├── domain/
-    ├── filter/
-    ├── metrics/
-    ├── outbox/
-    ├── security/
-    └── service/
+Internet Users
+      |
+   HTTPS :443
+      |
+Cloudflare DNS / TLS / Origin Rules
+      |
+   HTTPS :8443
+      |
+Oracle Cloud Infrastructure (ARM64)
+      |
+Nginx HTTPS Reverse Proxy
+      |
+React + Nginx (127.0.0.1:8086)
+      |
+Spring Boot REST API (:8080)
+      |
+      +---- PostgreSQL
+      |
+      +---- Redis
+      |
+      +---- Cloudflare R2
 ```
 
-Each business module separates API endpoints, application services, domain models, and infrastructure concerns.
+Product images uploaded to R2 are delivered through a dedicated Cloudflare CDN domain:
 
-## Key Features
+`https://images.formandfield.dpdns.org`
 
-### Product Catalog & Redis Caching
+The application is deployed using isolated Docker networks, persistent volumes and container resource limits. PostgreSQL, Redis and Spring Boot are not directly exposed to the internet.
 
-- Product browsing with pagination, search, filtering, and sorting.
-- Administrative product creation, editing, and lifecycle management.
-- Product lifecycle: `DRAFT`, `PUBLISHED`, and `ARCHIVED`.
-- Cache-Aside pattern using Spring Cache and Redis.
-- Configurable cache TTL and Jackson JSON serialization.
-- Transaction-aware cache invalidation following successful database commits.
-
-### Inventory Management & Concurrency
-
-Prevents overselling through atomic conditional database updates and transactional stock management.
-
-- Atomic stock reservation, commitment, and release.
-- Database constraints preventing negative quantities and duplicate inventory records.
-- Automatic stock restoration following payment declines, order cancellation, or reservation expiration.
-- Administrative stock adjustments using pessimistic locking.
-- Persistent audit history recording the administrator, adjustment quantity, reason, and resulting stock.
-- Idempotent inventory adjustments to prevent duplicate mutations.
-
-### Checkout & Order Management
-
-- Registered customer and guest checkout.
-- Server-side customer identification and price calculation.
-- Shipping address snapshots stored using PostgreSQL JSONB.
-- Customer order history and authorized order details.
-- Idempotent order cancellation with atomic inventory release.
-- Scheduled expiration of abandoned pending orders.
-- Administrative order listing, search, filtering, and detail retrieval.
-
-Payment, cancellation, and expiration operations coordinate through pessimistic order locking to prevent conflicting state transitions.
-
-### API Idempotency
-
-Checkout, payment processing, and administrative inventory adjustments use the `Idempotency-Key` header with persistent PostgreSQL uniqueness constraints.
-
-- Prevents duplicate business operations across requests and application restarts.
-- Replays previously completed operations without repeating their side effects.
-- Rejects conflicting key reuse with `409 Conflict`.
-- Coordinates concurrent requests through database constraints, transactions, and locking.
-
-Redis remains dedicated to catalog caching rather than serving as the source of truth for idempotency.
-
-### Payment Processing & Fault Tolerance
-
-Implements Saga-style compensating operations to maintain consistency between orders, payments, and inventory.
-
-| Scenario | Behavior |
-|---|---|
-| Successful payment | Mark order as paid and commit reserved stock |
-| Confirmed decline | Cancel order and release reserved stock |
-| Gateway failure | Roll back local payment processing and preserve the pending reservation |
-| Reservation expiration | Cancel abandoned pending orders and restore stock |
-| Payment replay | Return the existing result without repeating stock mutations |
-
-Resilience4j provides circuit breaker protection around the simulated payment gateway.
-
-Supported simulation methods:
-
-- `CARD` — Successful payment.
-- `FAIL_CARD` — Confirmed payment decline.
-- `TIMEOUT` — Gateway timeout.
-
-### Authentication & Security
-
-- Stateless JWT authentication using Spring Security.
-- BCrypt password hashing.
-- Role-based access control with `CUSTOMER` and `ADMIN` roles.
-- Signed, order-bound guest checkout tokens.
-- Ownership verification for order retrieval, cancellation, payment, and payment replay.
-- Customer profile editing and password management.
-- Token-version-based JWT invalidation following password changes.
-- Environment-based configuration for sensitive credentials.
-
-### Administration & Reporting
-
-Dedicated administrative endpoints provide:
-
-- Product and inventory management.
-- Paginated order and payment monitoring.
-- Order details and payment summaries.
-- Product counts grouped by lifecycle status.
-- Low-stock and sold-out inventory statistics.
-- Order counts grouped by status.
-- Paid revenue aggregated by currency.
-
-Order and payment administration are read-only, preserving business-controlled state transitions.
-
-### Transactional Outbox
-
-Business events are persisted alongside their corresponding business operations within the same database transaction.
-
-A scheduled outbox processor handles pending events asynchronously, providing a foundation for reliable event-driven integration without requiring a message broker in the current implementation.
-
-### Observability
-
-- Request correlation using `X-Correlation-Id` and SLF4J MDC.
-- Custom business metrics through Micrometer.
-- Application health monitoring using Spring Boot Actuator.
-- Structured logging for critical business operations.
+Public HTTPS traffic is routed through Cloudflare using a destination port override and Full (strict) TLS encryption.
 
 ## Getting Started
 
 ### Prerequisites
 
 - Java 21
+- Maven
 - Docker and Docker Compose
-- Git
+- Cloudflare R2 credentials
 
-### 1. Clone the repository
+### Clone the Repository
 
 ```bash
 git clone https://github.com/AyoubGourstane04/shop-app-backend.git
 cd shop-app-backend
 ```
 
-### 2. Configure environment variables
+### Environment Configuration
 
-Copy the provided `.env.example` file.
+Create a `.env` file using `.env.example` as a reference.
 
-**Linux / macOS**
+Configure the required values for:
 
-```bash
-cp .env.example .env
-```
+- PostgreSQL connection
+- Redis connection
+- JWT and guest checkout secrets
+- CORS allowed origins
+- Cloudflare R2 credentials and public URL
 
-**Windows PowerShell**
+Sensitive configuration files are excluded from version control.
 
-```powershell
-Copy-Item .env.example .env
-```
+### Local Backend Development
 
-Configure the required database credentials, Redis settings, JWT signing secret, guest checkout signing secret, and other application settings using the variable names defined in `.env.example`.
-
-Ensure the environment variables are loaded by your application startup mechanism.
-
-> **Security:** Never commit `.env` or real credentials to version control. Only `.env.example`, containing safe placeholder values, should be tracked.
-
-### 3. Start infrastructure
+Start the infrastructure services:
 
 ```bash
 docker compose up -d
 ```
 
-This starts the configured PostgreSQL and Redis services.
-
-### 4. Run the application
-
-**Linux / macOS**
+Run the application:
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-**Windows PowerShell**
+The backend is available at:
 
-```powershell
-.\mvnw.cmd spring-boot:run
+`http://localhost:8080`
+
+### Full-Stack Docker Deployment
+
+Clone the frontend repository alongside the backend:
+
+```text
+FormAndField/
+├── shop-app-backend/
+└── shop-app-frontend/
 ```
 
-Flyway automatically applies pending database migrations during startup, including the core schema, catalog seed data, transactional outbox, checkout identities, reservation expiration, inventory adjustment history, and authentication token versioning.
-
-**Default API URL:** `http://localhost:8080`
-
-### 5. Build and verify
-
-**Linux / macOS**
+From the backend directory:
 
 ```bash
-./mvnw clean verify
+docker compose -f compose.full.yaml up -d --build
 ```
 
-**Windows PowerShell**
+Check the running services:
 
-```powershell
-.\mvnw.cmd clean verify
+```bash
+docker compose -f compose.full.yaml ps
 ```
 
-The packaged application is generated in the `target/` directory.
+View backend logs:
 
-## API Overview
-
-All business endpoints use the `/api/v1` prefix.
-
-### Authentication & Accounts
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/auth/register` | Register a customer |
-| POST | `/auth/login` | Authenticate and obtain a JWT |
-| GET | `/users/me` | Retrieve authenticated profile |
-| PATCH | `/users/me` | Update profile information |
-| POST | `/users/me/password` | Change password and invalidate previous JWTs |
-
-### Catalog & Inventory
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/products` | Browse published products |
-| GET | `/products/{id}` | Retrieve product details |
-| GET | `/inventory/{productId}` | Retrieve product stock |
-| POST | `/inventory/batch-check` | Check stock for multiple products |
-
-### Orders & Payments
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/orders/checkout` | Create a customer or guest order |
-| GET | `/orders/my-orders` | Retrieve customer order history |
-| GET | `/orders/{id}` | Retrieve authorized order details |
-| POST | `/orders/{id}/cancel` | Cancel an eligible pending order |
-| POST | `/payments/{orderId}` | Process a simulated payment |
-
-### Administration
-
-All administrative operations require the `ADMIN` role.
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/products` | Create a draft product |
-| GET | `/admin/products` | List all products |
-| GET | `/admin/products/{id}` | Retrieve product details |
-| PUT | `/admin/products/{id}` | Update product information |
-| PATCH | `/admin/products/{id}/status` | Change product lifecycle status |
-| POST | `/inventory/{productId}/initialize` | Initialize product inventory |
-| POST | `/admin/inventory/{productId}/adjust` | Perform an audited stock adjustment |
-| GET | `/admin/orders` | List and filter orders |
-| GET | `/admin/orders/{id}` | Retrieve complete order details |
-| GET | `/admin/payments` | List payment records |
-| GET | `/admin/payments/{id}` | Retrieve payment details |
-| GET | `/admin/dashboard` | Retrieve business statistics |
-
-### Request Headers
-
-| Header | Purpose |
-|---|---|
-| `Authorization: Bearer <token>` | Authenticated customer and administrative operations |
-| `Idempotency-Key` | Checkout, payments, and inventory adjustments |
-| `X-Guest-Checkout-Token` | Authorized guest order operations |
-| `X-Correlation-Id` | Request correlation and tracing |
-
-When retrying an idempotent operation, reuse the original key and matching request payload.
-
-Application health is available at `/actuator/health`.
-
-## Order Processing Flow
-
-```mermaid
-flowchart TD
-    A[Checkout] --> B[Reserve Inventory]
-    B --> C[Pending Order]
-
-    C --> D[Process Payment]
-    C --> E[Cancel or Expire Order]
-
-    D --> F{Payment Result}
-
-    F -->|Success| G[Commit Reserved Stock]
-    G --> H[PAID]
-
-    F -->|Declined| I[Release Reserved Stock]
-    I --> J[CANCELLED]
-
-    F -->|Gateway Failure| K[Roll Back Payment]
-    K --> C
-
-    E --> L[Release Reserved Stock]
-    L --> J
+```bash
+docker compose -f compose.full.yaml logs -f backend
 ```
 
-## Design Patterns & Engineering Principles
+The frontend is available at `http://localhost:8081` by default. The host port can be configured using `FRONTEND_PORT`.
 
-| Pattern / Principle | Application |
-|---|---|
-| Domain-Driven Design | Business-oriented modules and clear responsibilities |
-| Modular Monolith | Unified deployment with modular internal architecture |
-| Cache-Aside | Redis-backed product caching |
-| Transactional Outbox | Atomic persistence of business operations and events |
-| Saga-style Compensation | Payment failure and inventory restoration workflows |
-| Idempotency | Safe retries and duplicate operation prevention |
-| Circuit Breaker | Payment gateway fault tolerance |
-| Optimistic & Pessimistic Locking | Concurrent entity updates and state transitions |
-| ACID Transactions | Database-level business consistency |
-| Audit Trail | Persistent administrative inventory adjustment history |
+## Cloud Deployment
 
-## Project Status
+The application has been deployed on an Ubuntu ARM64 instance hosted on Oracle Cloud Infrastructure.
 
-The core e-commerce functionality, administrative APIs, and customer account features are implemented.
+The deployment includes:
 
-Live integration testing has covered checkout, successful and declined payments, idempotent replay, authorization, inventory management, order cancellation, dashboard statistics, and administrative operations.
+- Container resource limits.
+- Isolated application and data networks.
+- Dedicated Nginx HTTPS reverse proxy.
+- Cloudflare Origin CA certificate.
+- Cloudflare DNS and destination port mapping.
+- Origin access restrictions.
+- Cloudflare R2 object storage and verified CDN caching.
 
-The project is currently undergoing final security verification, reservation expiration testing, and deployment preparation.
+Reference reverse proxy configurations are available in `deployment/oci/reverse-proxy/`.
 
-> **Payment disclaimer:** The payment gateway is simulated for educational and demonstration purposes. Public payment processing remains gated pending final release verification. Real payment integration would require provider-side idempotency, secure payment handling, and reconciliation mechanisms.
+## Testing
 
-## License
+Run the automated backend tests:
 
-This project is licensed under the [MIT License](LICENSE).
+```bash
+./mvnw test
+```
+
+The deployed application has also undergone functional and security validation covering authentication, authorization, checkout, payment replay protection, inventory consistency, HTTPS connectivity and CDN caching.
+
+## Project Scope
+
+Developed as an academic engineering project combining full-stack software development, distributed system design principles and cloud computing infrastructure.
+
+Payment processing is simulated and does not involve real financial transactions.
+
+## Author
+
+**Ayoub Gourstane**
+
+[GitHub](https://github.com/AyoubGourstane04)
